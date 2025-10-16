@@ -5,10 +5,10 @@ import { dirname, join } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-console.log('🔍 Loading .env from:', join(__dirname, '.env'));
+console.log('🔍 Loading .env from:', join(__dirname, 'backend', '.env'));
 
 try {
-  const envFile = readFileSync(join(__dirname, '.env'), 'utf8');
+  const envFile = readFileSync(join(__dirname, 'backend', '.env'), 'utf8');
   console.log('🔍 .env file content length:', envFile.length);
   
   const lines = envFile.split('\n');
