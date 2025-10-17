@@ -2,20 +2,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { authenticateToken } from '../middleware/auth.js';
-import passport from 'passport';
-import session from 'express-session';
-import '../services/passport.js'; // See next code block for this file
-
 const router = express.Router();
-
-// Session middleware for passport (required for OAuth)
-router.use(session({
-  secret: process.env.JWT_SECRET || 'secret',
-  resave: false,
-  saveUninitialized: false,
-}));
-router.use(passport.initialize());
-router.use(passport.session());
 
 // Register
 router.post('/register', async (req, res) => {
@@ -66,11 +53,13 @@ router.post('/register', async (req, res) => {
       return res.status(500).json({ message: 'Error saving user', error: saveError.message });
     }
     console.log('🔐 Generating JWT token...');
+    console.log('🔍 JWT_SECRET exists:', !!process.env.JWT_SECRET);
     let token;
     try {
+      const jwtSecret = process.env.JWT_SECRET || 'fallback-secret-key-for-development';
       token = jwt.sign(
         { userId: user._id },
-        process.env.JWT_SECRET,
+        jwtSecret,
         { expiresIn: '24h' }
       );
       console.log('✅ JWT token generated');
@@ -138,9 +127,10 @@ router.post('/login', async (req, res) => {
     console.log('✅ Password verified for:', user.username);
     console.log('🔐 Generating JWT token...');
     // Generate token
+    const jwtSecret = process.env.JWT_SECRET || 'fallback-secret-key-for-development';
     const token = jwt.sign(
       { userId: user._id },
-      process.env.JWT_SECRET,
+      jwtSecret,
       { expiresIn: '24h' }
     );
     console.log('✅ JWT token generated');
@@ -286,29 +276,6 @@ router.get('/me', authenticateToken, async (req, res) => {
 });
 
 
-// --- Google OAuth2 routes ---
-router.get('/google',
-  passport.authenticate('google', { scope: ['profile', 'email'] })
-);
-
-router.get('/google/callback',
-  passport.authenticate('google', { failureRedirect: '/login', session: false }),
-  async (req, res) => {
-    // Successful authentication, issue JWT and redirect or respond
-    const user = req.user;
-    // Ensure user object has all required fields for frontend
-    const token = jwt.sign(
-      { userId: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
-    // Redirect to frontend (production or development)
-    const frontendUrl = process.env.NODE_ENV === 'production' 
-      ? 'https://hackerwise.netlify.app'
-      : 'https://hackerwise.netlify.app';
-    res.redirect(`${frontendUrl}/oauth?token=${encodeURIComponent(token)}`);
-    // Or: res.json({ token, user });
-  }
-);
+// Google OAuth routes removed - will be implemented later
 
 export default router;

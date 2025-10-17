@@ -9,10 +9,10 @@ import path from "path"
 
 // Add this right after the imports and before any other code
 console.log("🔑 Environment check:")
-console.log("NODE_ENV:", process.env.NODE_ENV)
+console.log("NODE_ENV:", process.env.NODE_ENV || 'development')
 console.log("GEMINI_API_KEY exists:", !!process.env.GEMINI_API_KEY)
 console.log("GEMINI_API_KEY length:", process.env.GEMINI_API_KEY?.length || 0)
-console.log("GEMINI_API_KEY first 10 chars:", process.env.GEMINI_API_KEY?.substring(0, 10) || "undefined")
+console.log("GEMINI_API_KEY first 10 chars:", process.env.GEMINI_API_KEY?.substring(0, 10) || "default")
 
 const router = express.Router()
 
@@ -45,12 +45,12 @@ const upload = multer({
 
 // Initialize Gemini AI - Use the GoogleGenerativeAI SDK instead of direct API calls
 let genAI = null
-console.log(process.env.GEMINI_API_KEY);
-if (process.env.GEMINI_API_KEY!=null && process.env.GEMINI_API_KEY.length > 0) {
+console.log("GEMINI_API_KEY:", process.env.GEMINI_API_KEY?.substring(0, 10) + "...");
+if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your-gemini-api-key-here' && process.env.GEMINI_API_KEY.length > 10) {
   genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
   console.log("🤖 Gemini AI SDK initialized successfully")
 } else {
-  console.log("❌ GEMINI_API_KEY not found")
+  console.log("⚠️ GEMINI_API_KEY not configured (using default value)")
 }
 
 // ✅ OPTIMIZED: Faster generation configuration

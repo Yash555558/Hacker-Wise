@@ -21,7 +21,8 @@ export const authenticateToken = async (req, res, next) => {
 
   try {
     console.log('🔍 Verifying token...');
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const jwtSecret = process.env.JWT_SECRET || 'fallback-secret-key-for-development';
+    const decoded = jwt.verify(token, jwtSecret);
     console.log('✅ Token verified for user ID:', decoded.userId);
     
     const user = await User.findById(decoded.userId);

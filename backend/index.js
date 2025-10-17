@@ -1,4 +1,64 @@
-import "./loadenv.js" // <-- This must be first
+import dotenv from 'dotenv';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+// Load .env file from the correct location
+const envPath = join(__dirname, '.env');
+console.log('🔍 Loading .env from:', envPath);
+dotenv.config({ path: envPath });
+
+// Set environment variables if not already set (temporary fix)
+if (!process.env.MONGODB_URI) {
+  process.env.MONGODB_URI = 'mongodb+srv://yash777881:Yash.kumar1%40@codingrn.nhguilv.mongodb.net/HackerWise';
+  console.log('🔧 Set MONGODB_URI from fallback');
+}
+
+// Using MongoDB Atlas with correct credentials
+process.env.MONGODB_URI = 'mongodb+srv://yash777881:Yash.kumar1%40@codingrn.nhguilv.mongodb.net/HackerWise';
+console.log('🔧 Using MongoDB Atlas connection');
+
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = 'your-super-secret-jwt-key-here-make-it-very-long-and-secure-for-hackerwise-backend';
+  console.log('🔧 Set JWT_SECRET from fallback');
+}
+
+if (!process.env.GEMINI_API_KEY) {
+  process.env.GEMINI_API_KEY = 'your-gemini-api-key-here';
+  console.log('🔧 Set GEMINI_API_KEY from fallback');
+}
+
+// Force GEMINI_API_KEY to a default value
+process.env.GEMINI_API_KEY = 'your-gemini-api-key-here';
+console.log('🔧 Forced GEMINI_API_KEY to default value');
+
+if (!process.env.PORT) {
+  process.env.PORT = '3000';
+  console.log('🔧 Set PORT from fallback');
+}
+
+// Force port 3000
+process.env.PORT = '3000';
+console.log('🔧 Forced PORT to 3000');
+
+if (!process.env.NODE_ENV) {
+  process.env.NODE_ENV = 'development';
+  console.log('🔧 Set NODE_ENV from fallback');
+}
+
+// Force NODE_ENV to development
+process.env.NODE_ENV = 'development';
+console.log('🔧 Forced NODE_ENV to development');
+
+// Debug environment variables
+console.log('🔍 Environment variables after loading:');
+console.log('- PORT:', process.env.PORT);
+console.log('- NODE_ENV:', process.env.NODE_ENV);
+console.log('- MONGODB_URI:', process.env.MONGODB_URI ? 'SET' : 'NOT SET');
+console.log('- JWT_SECRET:', process.env.JWT_SECRET ? 'SET' : 'NOT SET');
+console.log('- GEMINI_API_KEY:', process.env.GEMINI_API_KEY ? 'SET' : 'NOT SET');
 import axios from "axios"
 import User from "./models/User.js";
 import Contest from "./models/Contest.js";
@@ -160,6 +220,18 @@ app.get("/api/health", (req, res) => {
   })
 })
 
+// Debug endpoint to check MongoDB connection details
+app.get("/api/debug/mongodb", (req, res) => {
+  console.log("🔍 MongoDB debug requested")
+  res.json({
+    mongodbUri: process.env.MONGODB_URI ? process.env.MONGODB_URI.replace(/\/\/.*@/, "//***:***@") : "NOT SET",
+    connectionState: mongoose.connection.readyState,
+    databaseName: mongoose.connection.name,
+    host: mongoose.connection.host,
+    port: mongoose.connection.port
+  })
+})
+
 // ✅ CRITICAL FIX: Make io instance available to routes
 app.set("io", io)
 console.log("✅ Socket.IO instance made available to routes")
@@ -190,21 +262,63 @@ io.on("connection", (socket) => {
   })
 })
 
-const PORT = process.env.PORT || 5000
-server.listen(PORT, async () => {
-  console.log("🎉 Server is running successfully!")
-  console.log(`📍 Server URL: https://codestar-qlq6.onrender.com`)
-  console.log(`🏥 Health check: https://codestar-qlq6.onrender.com/api/health`)
-  console.log("📡 Socket.IO enabled for real-time features")
-  console.log("🔥 Ready to accept requests!")
-  console.log("🔌 Socket.IO transports: websocket, polling")
-  console.log("🔌 Socket.IO CORS origins: localhost:5173, hackerwise.netlify.app")
-  
-  // Initialize contest status and rating updates
-  console.log("🏆 Initializing contest rating system...")
-  await updateContestStatusesAndRatings();
-  console.log("✅ Contest rating system initialized")
-})
+const PORT = process.env.PORT || 3000
+
+// Function to start server with port fallback
+const startServer = async (port) => {
+  return new Promise((resolve, reject) => {
+    const serverInstance = server.listen(port, async () => {
+      console.log("🎉 Server is running successfully!")
+      console.log(`📍 Server running on port: ${port}`)
+      console.log(`📍 Server URL: http://localhost:${port}`)
+      console.log(`🏥 Health check: http://localhost:${port}/api/health`)
+      console.log("📡 Socket.IO enabled for real-time features")
+      console.log("🔥 Ready to accept requests!")
+      console.log("🔌 Socket.IO transports: websocket, polling")
+      console.log("🔌 Socket.IO CORS origins: localhost:5173, hackerwise.netlify.app")
+      
+      // Initialize contest status and rating updates
+      console.log("🏆 Initializing contest rating system...")
+      await updateContestStatusesAndRatings();
+      console.log("✅ Contest rating system initialized")
+      
+      resolve(serverInstance);
+    });
+
+    serverInstance.on('error', (err) => {
+      if (err.code === 'EADDRINUSE') {
+        console.log(`⚠️ Port ${port} is already in use, trying port ${port + 1}...`);
+        serverInstance.close();
+        resolve(null); // Signal to try next port
+      } else {
+        reject(err);
+      }
+    });
+  });
+};
+
+// Try to start server with port fallback
+let currentPort = parseInt(PORT);
+const maxAttempts = 10;
+
+for (let attempt = 0; attempt < maxAttempts; attempt++) {
+  try {
+    const serverInstance = await startServer(currentPort);
+    if (serverInstance) {
+      console.log(`✅ Successfully started server on port ${currentPort}`);
+      break;
+    }
+    currentPort++;
+  } catch (error) {
+    console.error(`❌ Failed to start server on port ${currentPort}:`, error.message);
+    currentPort++;
+  }
+}
+
+if (currentPort >= parseInt(PORT) + maxAttempts) {
+  console.error(`❌ Failed to start server after trying ${maxAttempts} ports starting from ${PORT}`);
+  process.exit(1);
+}
 
 setInterval(async () => {
   try {
@@ -295,4 +409,4 @@ async function backfillContestHistory() {
 // If you have any config for Render, comment it out or remove it
 // Example: const BASE_URL = 'https://your-app.onrender.com';
 // Change to:
-const BASE_URL = 'http://localhost:5000';
+const BASE_URL = `http://localhost:${currentPort || PORT}`;

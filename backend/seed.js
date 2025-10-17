@@ -40,6 +40,7 @@ You can return the answer in any order.`,
         difficulty: 'Easy',
         tags: ['Array', 'Hash Table'],
         companies: ['Amazon', 'Google', 'Microsoft'],
+        isPublished: true,
         constraints: `2 <= nums.length <= 10^4
 -10^9 <= nums[i] <= 10^9
 -10^9 <= target <= 10^9
@@ -121,7 +122,8 @@ It is guaranteed that the list represents a number that does not have leading ze
         acceptanceRate: 38.1,
         submissions: 800000,
         accepted: 304800,
-        createdBy: adminUser._id
+        createdBy: adminUser._id,
+        isPublished: true
       },
       {
         title: 'Longest Substring Without Repeating Characters',
@@ -151,7 +153,8 @@ s consists of English letters, digits, symbols and spaces.`,
         acceptanceRate: 33.8,
         submissions: 900000,
         accepted: 304200,
-        createdBy: adminUser._id
+        createdBy: adminUser._id,
+        isPublished: true
       },
       {
         title: 'Median of Two Sorted Arrays',
@@ -182,7 +185,8 @@ nums2.length == n
         acceptanceRate: 35.2,
         submissions: 500000,
         accepted: 176000,
-        createdBy: adminUser._id
+        createdBy: adminUser._id,
+        isPublished: true
       }
     ];
 
