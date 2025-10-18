@@ -1,33 +1,14 @@
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { existsSync } from 'fs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Load .env from common locations (supports nested backend/backend/.env)
-const primaryEnvPath = join(__dirname, '.env');
-const nestedEnvPath = join(__dirname, 'backend', '.env');
-let loadedEnvPath = null;
-
-if (existsSync(primaryEnvPath)) {
-  loadedEnvPath = primaryEnvPath;
-} else if (existsSync(nestedEnvPath)) {
-  loadedEnvPath = nestedEnvPath;
-}
-
-if (loadedEnvPath) {
-  console.log('🔍 Loading .env from:', loadedEnvPath);
-  dotenv.config({ path: loadedEnvPath });
-} else {
-  console.log('⚠️ .env not found at', primaryEnvPath, 'or', nestedEnvPath);
-}
-
-// Debug GEMINI_API_KEY presence safely
-const geminiLen = process.env.GEMINI_API_KEY ? String(process.env.GEMINI_API_KEY).trim().length : 0;
-const geminiPrefix = process.env.GEMINI_API_KEY ? String(process.env.GEMINI_API_KEY).trim().slice(0, 6) : 'NONE';
-console.log('🔍 GEMINI_API_KEY exists:', geminiLen > 0, 'length:', geminiLen, 'prefix:', geminiPrefix + '***');
+// Load .env file from the correct location
+const envPath = join(__dirname, '.env');
+console.log('🔍 Loading .env from:', envPath);
+dotenv.config({ path: envPath });
 
 // Set environment variables if not already set (temporary fix)
 if (!process.env.MONGODB_URI) {
