@@ -5,7 +5,7 @@ import axios from 'axios';
 import { useTheme } from '../contexts/ThemeContext';
 import { showError } from '../utils/toast';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 interface LeaderboardEntry {
   _id: string;

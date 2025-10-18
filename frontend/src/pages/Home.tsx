@@ -7,7 +7,6 @@ import { useAuth } from "../contexts/AuthContext"
 import { useTheme } from "../contexts/ThemeContext"
 import MarqueeLogos from "../pages/MarqueeLogos"
 import StarsBackground from "../components/StarsBackground"
-import { showError } from '../utils/toast';
 // Utility to detect mobile device
 function isMobile() {
   if (typeof window === 'undefined') return false;
@@ -34,11 +33,9 @@ import {
   Rocket,
   Brain,
   Building2,
-  Gift,
-  Award,
 } from "lucide-react"
 import { GoMail } from "react-icons/go"
-import { API_URL, SOCKET_URL } from "../config/api"
+import { API_URL } from "../config/api"
 
 interface Announcement {
   _id: string
@@ -111,31 +108,6 @@ export interface ExploreCard {
   filter: string;
 }
 
-interface PlatformStats {
-  totalUsers: number
-  totalProblems: number
-  totalSubmissions: number
-  activeGames: number
-  averageRating: number
-  topRatedUser?: {
-    username: string
-    rating: number
-  }
-}
-
-interface RecentActivity {
-  type: "submission" | "game" | "achievement"
-  user: string
-  description: string
-  timestamp: string
-}
-
-interface LeaderboardEntry {
-  username: string
-  rating: number
-  gamesPlayed: number
-  winRate: number
-}
 
 interface UserCoins {
   coins: number
@@ -150,30 +122,6 @@ const tips = [
   "Tip 5: Focus on time and space optimization."
 ];
 
-function LoadingCard() {
-  const [tipIndex, setTipIndex] = useState(0);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTipIndex((prev) => (prev + 1) % tips.length);
-    }, 2000);
-    return () => clearInterval(interval);
-  }, []);
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-white dark:bg-gray-900 px-4">
-      <div className="text-center">
-        <div className="relative inline-block mb-6">
-          <div className="animate-spin rounded-full h-32 w-32 border-4 border-t-transparent border-orange-600 mx-auto"></div>
-          <Trophy className="text-orange-600 absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2" size={40} />
-        </div>
-        <h2 className="text-xl font-semibold text-gray-700 dark:text-gray-200 mb-2">Loading <span className="text-orange-600">HackerWise</span>...</h2>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">This will take 15 seconds</p>
-        <p className="italic text-sm text-gray-600 dark:text-gray-300 transition-all duration-500">{tips[tipIndex]}</p>
-      </div>
-    </div>
-  );
-}
 
 const Home: React.FC = () => {
   const { user, loading: authLoading } = useAuth()
@@ -186,16 +134,6 @@ const Home: React.FC = () => {
   const [companyStats, setCompanyStats] = useState<CompanyStats[]>([])
   const [statsLoading, setStatsLoading] = useState(true)
   const [userCoins, setUserCoins] = useState<UserCoins>({ coins: 0, totalEarned: 0 })
-  const [stats, setStats] = useState<PlatformStats>({
-    totalUsers: 0,
-    totalProblems: 0,
-    totalSubmissions: 0,
-    activeGames: 0,
-    averageRating: 1200,
-  })
-  const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([])
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
-  const [error, setError] = useState<string | null>(null)
   const [dynamicText, setDynamicText] = useState("P");
    const [tipIndex, setTipIndex] = useState(0);
   // console.log("🏠 Home component rendered")
@@ -264,8 +202,8 @@ const Home: React.FC = () => {
   useEffect(() => {
     const fullText = "Programming";
     let i = 1;
-    let timeout: NodeJS.Timeout;
-    let interval: NodeJS.Timeout;
+    let timeout: number;
+    let interval: number;
 
     const startTyping = () => {
       interval = setInterval(() => {
@@ -318,54 +256,14 @@ const Home: React.FC = () => {
   const fetchPlatformData = async () => {
     try {
       console.log("📊 Fetching platform statistics...")
-      setError(null)
 
       // FALLBACK: Use realistic values since we don't have these endpoints yet
       console.log("⚠️ Using realistic fallback data")
 
-      setStats({
-        totalUsers: 12847,
-        totalProblems: 2156,
-        totalSubmissions: 1847392,
-        activeGames: 23,
-        averageRating: 1342,
-        topRatedUser: {
-          username: "CodeMaster",
-          rating: 2847,
-        },
-      })
-
-      setRecentActivity([
-        {
-          type: "submission",
-          user: "Alice_Dev",
-          description: 'solved "Two Sum" problem',
-          timestamp: new Date(Date.now() - 180000).toISOString(),
-        },
-        {
-          type: "game",
-          user: "Bob_Coder",
-          description: "won a game against Charlie_Pro",
-          timestamp: new Date(Date.now() - 420000).toISOString(),
-        },
-        {
-          type: "achievement",
-          user: "Diana_Tech",
-          description: "earned 'Problem Solver' badge",
-          timestamp: new Date(Date.now() - 720000).toISOString(),
-        },
-      ])
-
-      setLeaderboard([
-        { username: "CodeMaster", rating: 2847, gamesPlayed: 156, winRate: 84 },
-        { username: "AlgoExpert", rating: 2634, gamesPlayed: 143, winRate: 79 },
-        { username: "DevNinja", rating: 2521, gamesPlayed: 198, winRate: 73 },
-        { username: "TechGuru", rating: 2387, gamesPlayed: 167, winRate: 71 },
-        { username: "CodeWarrior", rating: 2298, gamesPlayed: 134, winRate: 68 },
-      ])
+      // Platform data is now handled by fallback values in the UI
+      console.log("✅ Platform data loaded successfully")
     } catch (error) {
       console.error("❌ Error fetching platform data:", error)
-      setError("Unable to load latest statistics.")
     }
   }
 
@@ -767,7 +665,7 @@ const Home: React.FC = () => {
     },
     {
       label: "Total Submissions",
-      value: user ? `${user.stats?.totalSubmissions + user.stats?.correctSubmissions || 0} submissions` : "Start Now",
+      value: user ? `${user.stats?.totalSubmissions || 0} submissions` : "Start Now",
       icon: <Star className="h-5 w-5" />,
       color: "from-purple-500 to-pink-500",
     },

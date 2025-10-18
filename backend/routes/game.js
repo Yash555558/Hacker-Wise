@@ -265,14 +265,23 @@ router.post("/room", authenticateToken, async (req, res) => {
     const { difficulty = "Medium" } = req.body
 
     // Check if user is already in any waiting/ongoing game
-    const existingUserGame = await Game.findOne({
+    let existingUserGame = await Game.findOne({
       "players.user": req.user._id,
       status: { $in: ["waiting", "ongoing"] }
     })
+      .populate("players.user", "username ratings")
+      .populate("problem", "title difficulty description examples constraints testCases")
     
     if (existingUserGame) {
-      console.log("⚠️ User already in a game:", existingUserGame._id)
-      return res.status(400).json({ message: "You are already in a game" })
+      console.log("⚠️ User already in a game:", existingUserGame._id, "Status:", existingUserGame.status)
+      const gameResponse = {
+        ...existingUserGame.toObject(),
+        problem: {
+          ...existingUserGame.problem.toObject(),
+          testCases: existingUserGame.problem.testCases.filter((tc) => tc.isPublic),
+        },
+      }
+      return res.json(gameResponse)
     }
 
     // Get problem based on difficulty

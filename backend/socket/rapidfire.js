@@ -303,13 +303,33 @@ const setupRapidFireSocket = (io) => {
           return;
         }
 
-        // Fetch questions
-        const questions = await fetchQuestionsForGame(gameData.questionSet);
+        // Fetch questions; if missing in DB, generate and attach to game
+        let questions = await fetchQuestionsForGame(gameData.questionSet);
         
         if (questions.length === 0) {
-          console.error('❌ BULLETPROOF: No valid questions found for game:', gameId);
-          socket.emit('error', { message: 'No questions available for this game' });
-          return;
+          console.warn('⚠️ BULLETPROOF: Game has no questionSet, generating on the fly');
+          const generated = await generateRandomQuestions(TOTAL_QUESTIONS);
+          if (!generated || generated.length === 0) {
+            console.error('❌ BULLETPROOF: No questions available in database');
+            socket.emit('error', { message: 'No questions available for this game' });
+            return;
+          }
+          const generatedIds = generated.map(q => q._id);
+          try {
+            await RapidFireGame.findByIdAndUpdate(gameId, {
+              questionSet: generatedIds,
+              totalQuestions: generatedIds.length
+            });
+            questions = generated;
+            // also reflect in local gameData used for emits
+            gameData.questionSet = generatedIds;
+            gameData.totalQuestions = generatedIds.length;
+            console.log('✅ BULLETPROOF: Attached generated questions to game:', generatedIds.length);
+          } catch (attachErr) {
+            console.error('❌ BULLETPROOF: Failed to attach generated questions:', attachErr);
+            socket.emit('error', { message: 'Failed to prepare questions for the game' });
+            return;
+          }
         }
 
         console.log('✅ BULLETPROOF: Questions loaded for game:', questions.length);
@@ -478,7 +498,7 @@ const setupRapidFireSocket = (io) => {
           player.score += 1;
           player.correctAnswers = (player.correctAnswers || 0) + 1;
         } else {
-          player.score -= 0.25; // NEGATIVE MARKING (-0.25 for wrong answer)
+          player.score -= 0.5; // NEGATIVE MARKING (-0.5 for wrong answer) aligned with UI
           player.wrongAnswers = (player.wrongAnswers || 0) + 1;
         }
         

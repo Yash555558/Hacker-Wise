@@ -46,12 +46,11 @@ const generateRandomQuestions = async (count = 10) => {
   }
 };
 
-// Get random questions for rapid fire game
+// Get random questions for rapid fire game with graceful fallbacks
 const getRandomQuestions = async () => {
   try {
     console.log('🎲 Generating random question set...');
-    
-    // Get questions by domain with specified distribution using regular find
+
     const [dsaQuestions, systemDesignQuestions, aimlQuestions, aptitudeQuestions] = await Promise.all([
       MCQQuestion.find({ domain: 'dsa', isActive: true }),
       MCQQuestion.find({ domain: 'system-design', isActive: true }),
@@ -59,21 +58,35 @@ const getRandomQuestions = async () => {
       MCQQuestion.find({ domain: 'aptitude', isActive: true })
     ]);
 
-    // Randomly sample from each domain
     const getRandomSample = (array, size) => {
-      const shuffled = array.sort(() => 0.5 - Math.random());
-      return shuffled.slice(0, size);
+      if (!Array.isArray(array) || array.length === 0) return [];
+      const shuffled = [...array].sort(() => 0.5 - Math.random());
+      return shuffled.slice(0, Math.min(size, shuffled.length));
     };
 
-    const selectedQuestions = [
+    let selected = [
       ...getRandomSample(dsaQuestions, 3),
       ...getRandomSample(systemDesignQuestions, 3),
       ...getRandomSample(aimlQuestions, 2),
       ...getRandomSample(aptitudeQuestions, 2)
     ];
 
-    // Final shuffle of all selected questions
-    const allQuestions = selectedQuestions.sort(() => 0.5 - Math.random());
+    // If we still have fewer than 10, fill from any remaining active questions
+    if (selected.length < 10) {
+      const alreadyIds = new Set(selected.map(q => String(q._id)));
+      const fillers = await MCQQuestion.find({ isActive: true }).lean();
+      const remaining = fillers.filter(q => !alreadyIds.has(String(q._id)));
+      const need = 10 - selected.length;
+      selected = [...selected, ...getRandomSample(remaining, need)];
+    }
+
+    // Final fallback: if still nothing, use any questions in DB
+    if (selected.length === 0) {
+      const anyQuestions = await MCQQuestion.find({}).lean();
+      selected = getRandomSample(anyQuestions, 10);
+    }
+
+    const allQuestions = [...selected].sort(() => 0.5 - Math.random());
 
     console.log('✅ Generated question set:', {
       dsa: Math.min(dsaQuestions.length, 3),
@@ -83,14 +96,10 @@ const getRandomQuestions = async () => {
       total: allQuestions.length
     });
 
-    if (allQuestions.length === 0) {
-      throw new Error('No active questions found in database');
-    }
-
-    return allQuestions;
+    return allQuestions; // may be < 10 if DB is sparse
   } catch (error) {
     console.error('❌ Error generating questions:', error);
-    throw error;
+    return [];
   }
 };
 
@@ -107,7 +116,10 @@ router.post('/random', authenticateToken, async (req, res) => {
 
     if (existingGame) {
       console.log('♻️ User already in rapid fire game:', existingGame._id);
-      return res.json(existingGame);
+      const populatedExisting = await RapidFireGame.findById(existingGame._id)
+        .populate('players.user', 'username profile.avatar ratings.rapidFireRating')
+        .populate('questionSet');
+      return res.json(populatedExisting);
     }
 
     // Look for waiting games
@@ -199,6 +211,20 @@ router.post('/room', authenticateToken, async (req, res) => {
   try {
     console.log('🏠 Creating rapid fire room for user:', req.user.id);
 
+    // Reuse existing waiting/ongoing game for this user if present
+    const existingGame = await RapidFireGame.findOne({
+      'players.user': req.user.id,
+      status: { $in: ['waiting', 'ongoing'] }
+    });
+
+    if (existingGame) {
+      console.log('♻️ User already in rapid fire game (room create):', existingGame._id);
+      const populatedExisting = await RapidFireGame.findById(existingGame._id)
+        .populate('players.user', 'username profile.avatar ratings.rapidFireRating')
+        .populate('questionSet');
+      return res.json(populatedExisting);
+    }
+
     const user = await User.findById(req.user.id);
     const questions = await getRandomQuestions();
     
@@ -242,6 +268,20 @@ router.post('/room/:roomCode/join', authenticateToken, async (req, res) => {
   try {
     const { roomCode } = req.params;
     console.log('🚪 Joining rapid fire room:', roomCode, 'for user:', req.user.id);
+
+    // If user already has a waiting/ongoing game, return it
+    const existingGame = await RapidFireGame.findOne({
+      'players.user': req.user.id,
+      status: { $in: ['waiting', 'ongoing'] }
+    });
+
+    if (existingGame) {
+      console.log('♻️ User already in rapid fire game (room join):', existingGame._id);
+      const populatedExisting = await RapidFireGame.findById(existingGame._id)
+        .populate('players.user', 'username profile.avatar ratings.rapidFireRating')
+        .populate('questionSet');
+      return res.json(populatedExisting);
+    }
 
     const game = await RapidFireGame.findOne({
       roomId: roomCode.toUpperCase(),
