@@ -26,13 +26,8 @@ if (!process.env.JWT_SECRET) {
 }
 
 if (!process.env.GEMINI_API_KEY) {
-  process.env.GEMINI_API_KEY = 'your-gemini-api-key-here';
-  console.log('🔧 Set GEMINI_API_KEY from fallback');
+  console.log('⚠️ GEMINI_API_KEY not set - AI features will be disabled');
 }
-
-// Force GEMINI_API_KEY to a default value
-process.env.GEMINI_API_KEY = 'your-gemini-api-key-here';
-console.log('🔧 Forced GEMINI_API_KEY to default value');
 
 if (!process.env.PORT) {
   process.env.PORT = '3000';

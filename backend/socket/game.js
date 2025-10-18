@@ -581,13 +581,65 @@ async function executeCodeForGame(code, language, testCases) {
       console.log(`🧪 Testing case ${i + 1}:`, testCase.input.substring(0, 50) + "...")
 
       try {
+        // Create a complete program for competitive programming
+        let processedCode = code;
+        if (language === 'cpp' && !code.includes('int main(')) {
+          processedCode = `#include <iostream>
+#include <vector>
+#include <string>
+#include <algorithm>
+#include <map>
+#include <set>
+#include <queue>
+#include <stack>
+#include <sstream>
+using namespace std;
+
+${code}
+
+int main() {
+    // Read the array from first line
+    string line;
+    getline(cin, line);
+    
+    // Parse the array [2,7,11,15] -> vector<int>
+    vector<int> nums;
+    if (line[0] == '[' && line[line.length()-1] == ']') {
+        string arrayStr = line.substr(1, line.length()-2);
+        stringstream ss(arrayStr);
+        string item;
+        while (getline(ss, item, ',')) {
+            nums.push_back(stoi(item));
+        }
+    }
+    
+    // Read the target from second line
+    int target;
+    cin >> target;
+    
+    // Call the solution
+    Solution solution;
+    vector<int> result = solution.twoSum(nums, target);
+    
+    // Output the result in the expected format [0,1]
+    cout << "[";
+    for (int i = 0; i < result.size(); i++) {
+        cout << result[i];
+        if (i < result.size() - 1) cout << ",";
+    }
+    cout << "]" << endl;
+    
+    return 0;
+}`;
+        }
+
         const submissionResponse = await makeJudge0Request("https://judge0-ce.p.rapidapi.com/submissions", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            source_code: code,
+            source_code: processedCode,
             language_id: languageId,
             stdin: testCase.input,
             expected_output: testCase.output,

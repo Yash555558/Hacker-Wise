@@ -3,12 +3,29 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 
 const router = express.Router();
 
-let genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+let genAI = null;
+
+// Initialize Gemini AI if API key is available
+if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your-gemini-api-key-here' && process.env.GEMINI_API_KEY.length > 10) {
+  genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+  console.log('🤖 Gemini AI SDK initialized successfully');
+} else {
+  console.log('⚠️ GEMINI_API_KEY not configured properly');
+}
 
 router.post('/', async (req, res) => {
   const { prompt, context, problemData } = req.body;
-  genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
-  console.log('🔑 Gemini key', process.env.GEMINI_API_KEY);
+  
+  // Check if Gemini AI is properly initialized
+  if (!genAI) {
+    console.log('❌ Gemini AI not initialized - API key missing or invalid');
+    return res.status(500).json({ 
+      error: 'AI service not available',
+      message: 'Gemini API key is not configured properly. Please contact support.'
+    });
+  }
+  
+  console.log('🔑 Using Gemini AI for request');
   
   try {
     const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });

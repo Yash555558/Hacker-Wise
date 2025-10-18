@@ -2665,23 +2665,25 @@ const Home: React.FC = () => {
                 {[
                   {
                     icon: <Github className="h-6 w-6" />,
-                    href: "https://github.com/CodingEnthusiastic",
+                    href: "https://github.com/Yash555558?tab=repositories",
                     color: "hover:text-gray-300",
                   },
                   {
                     icon: <GoMail className="h-6 w-6" />,
-                    href: "https://mail.google.com/",
+                    href: "mailto:yash777881@gmail.com",
                     color: "hover:text-blue-400",
                   },
                   {
                     icon: <Linkedin className="h-6 w-6" />,
-                    href: "https://www.linkedin.com/in/rishabh-shenoy-3b3566286/",
+                    href: "https://www.linkedin.com/in/yash---kumar/",
                     color: "hover:text-blue-500",
                   },
                 ].map((social, index) => (
                   <a
                     key={index}
                     href={social.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className={`p-3 bg-gray-800 rounded-xl text-gray-400 ${social.color} transition-all duration-300 hover:scale-110 hover:bg-gray-700`}
                   >
                     {social.icon}
@@ -2718,15 +2720,26 @@ const Home: React.FC = () => {
               <h3 className="text-xl font-bold mb-6 text-white">Contact</h3>
               <ul className="space-y-4">
                 {[
-                  { icon: <Mail className="h-5 w-5" />, text: "rishabh10d58@gmail.com" },
-                  { icon: <Phone className="h-5 w-5" />, text: "+91 7058055335" },
-                  { icon: <MapPin className="h-5 w-5" />, text: "Mumbai, India" },
+                  { icon: <Mail className="h-5 w-5" />, text: "yash777881@gmail.com" },
+                  { icon: <Phone className="h-5 w-5" />, text: "+91 9548262709" },
+                  { icon: <MapPin className="h-5 w-5" />, text: "Pune, Maharashtra, India" },
                 ].map((contact, index) => (
                   <li key={index} className="flex items-center text-gray-300 group">
                     <div className="p-2 bg-gray-800 rounded-lg mr-3 group-hover:bg-gray-700 transition-colors duration-300">
                       {contact.icon}
                     </div>
-                    <span className="group-hover:text-white transition-colors duration-300">{contact.text}</span>
+                    {contact.text.includes('@') ? (
+                      <a 
+                        href={`mailto:${contact.text}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="group-hover:text-white transition-colors duration-300 hover:underline"
+                      >
+                        {contact.text}
+                      </a>
+                    ) : (
+                      <span className="group-hover:text-white transition-colors duration-300">{contact.text}</span>
+                    )}
                   </li>
                 ))}
               </ul>
