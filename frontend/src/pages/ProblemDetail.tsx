@@ -570,28 +570,21 @@ const ProblemDetail: React.FC = () => {
     User question: ${aiPrompt}
     `.trim();
 
-    // Direct Gemini API call for general AI chat
-    let chatHistoryForGemini = [];
-    chatHistoryForGemini.push({ role: "user", parts: [{ text: context }] });
-    const payload = { contents: chatHistoryForGemini };
-      // const apiKey = process.env.GEMINI_API_KEY || ""; // Using the provided API key
-      const apiKey = import.meta.env.VITE_GEMINI_API_KEY || "";
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`; // Using gemini-2.0-flash as per default
+    // Route Gemini request through backend to avoid exposing API key
+    const response = await fetch(`${API_URL}/gemini`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: aiPrompt, context, problemData: problem })
+    })
 
-      const response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}))
+      throw new Error(err.message || 'Failed to get AI response')
+    }
 
-      const result = await response.json();
+    const result = await response.json()
 
-      let generatedText = "No response received.";
-      if (result.candidates && result.candidates.length > 0 &&
-          result.candidates[0].content && result.candidates[0].content.parts &&
-          result.candidates[0].content.parts.length > 0) {
-        generatedText = result.candidates[0].content.parts[0].text;
-      }
+    const generatedText = result.reply || "No response received.";
 
       setAiResponse(generatedText)
 
@@ -661,28 +654,21 @@ const ProblemDetail: React.FC = () => {
       ${complexityCodeInput}
       \`\`\``;
 
-      // Direct Gemini API call for complexity analysis
-      let chatHistoryForGemini = [];
-      chatHistoryForGemini.push({ role: "user", parts: [{ text: prompt }] });
-      const payload = { contents: chatHistoryForGemini };
-      // const apiKey = process.env.GEMINI_API_KEY || ""; // Using the provided API key
-      const apiKey = import.meta.env.VITE_GEMINI_API_KEY || "";
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`; // Using gemini-1.5-flash as requested
-
-      const response = await fetch(apiUrl, {
+      // Use backend Gemini route for complexity analysis
+      const response = await fetch(`${API_URL}/gemini`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
+        body: JSON.stringify({ prompt })
+      })
 
-      const result = await response.json();
-
-      let generatedText = "Failed to get a response from the AI. Please try again.";
-      if (result.candidates && result.candidates.length > 0 &&
-          result.candidates[0].content && result.candidates[0].content.parts &&
-          result.candidates[0].content.parts.length > 0) {
-        generatedText = result.candidates[0].content.parts[0].text;
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}))
+        throw new Error(err.message || 'Failed to get AI response')
       }
+
+      const result = await response.json()
+
+      const generatedText = result.reply || "Failed to get a response from the AI. Please try again.";
 
       setComplexityAiResponse(generatedText);
       setComplexityChatHistory((prev) => [...prev, { prompt: complexityCodeInput, response: generatedText }]);
