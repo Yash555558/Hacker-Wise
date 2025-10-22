@@ -108,78 +108,63 @@ router.post('/random', authenticateToken, async (req, res) => {
   try {
     console.log('🎯 Creating random rapid fire match for user:', req.user.id);
 
-    // Check if user is already in a game
-    const existingGame = await RapidFireGame.findOne({
-      'players.user': req.user.id,
-      status: { $in: ['waiting', 'ongoing'] }
-    });
-
-    if (existingGame) {
-      console.log('♻️ User already in rapid fire game:', existingGame._id);
-      const populatedExisting = await RapidFireGame.findById(existingGame._id)
-        .populate('players.user', 'username profile.avatar ratings.rapidFireRating')
-        .populate('questionSet');
-      return res.json(populatedExisting);
+    // 1) If user is already in an ongoing game, return it
+    const ongoingGame = await RapidFireGame.findOne({ 'players.user': req.user.id, status: 'ongoing' })
+      .populate('players.user', 'username profile.avatar ratings.rapidFireRating')
+      .populate('questionSet');
+    if (ongoingGame) {
+      return res.json(ongoingGame);
     }
 
-    // Look for waiting games
+    // 2) Try to match with an existing waiting game with exactly one player (not this user)
     let game = await RapidFireGame.findOne({
       status: 'waiting',
-      'players.1': { $exists: false } // Less than 2 players
+      'players.1': { $exists: false },
+      'players.user': { $ne: req.user.id }
     }).populate('players.user', 'username profile.avatar ratings.rapidFireRating');
 
     if (game) {
-      // Join existing game
-      console.log('🎮 Joining existing rapid fire game:', game._id);
-      
+      console.log('🎮 Quick Match: found waiting opponent', game._id);
       const user = await User.findById(req.user.id);
-      
       game.players.push({
         user: req.user.id,
         usernameSnapshot: user.username,
         avatarSnapshot: user.profile?.avatar || '',
         ratingBefore: user.ratings.rapidFireRating || 1200
       });
-
       await game.save();
-      
-      console.log('🔍 After joining - game questionSet:', game.questionSet.map(id => id.toString()));
-      
-      // Populate and return
-      game = await RapidFireGame.findById(game._id)
+      const populated = await RapidFireGame.findById(game._id)
         .populate('players.user', 'username profile.avatar ratings.rapidFireRating')
         .populate('questionSet');
-
-      console.log('✅ Joined rapid fire game successfully');
-      console.log('🔍 Populated game questionSet after join:', game.questionSet.length, 'questions');
-      return res.json(game);
+      return res.json(populated);
     }
 
-    // Create new game
-    console.log('🆕 Creating new rapid fire game...');
-    
+    // 3) If the user already created a waiting game earlier, return it
+    const existingWaiting = await RapidFireGame.findOne({ 'players.user': req.user.id, status: 'waiting' })
+      .populate('players.user', 'username profile.avatar ratings.rapidFireRating')
+      .populate('questionSet');
+    if (existingWaiting) {
+      return res.json(existingWaiting);
+    }
+
+    // 4) Otherwise create a new waiting game with a unique room code
+    console.log('🆕 Quick Match: creating new waiting game');
+
     const user = await User.findById(req.user.id);
     const questions = await getRandomQuestions();
-    
-    console.log('🔍 Generated questions sample:', {
-      count: questions.length,
-      firstQuestionId: questions[0]?._id,
-      firstQuestionText: questions[0]?.question?.substring(0, 50),
-      firstQuestionOptions: questions[0]?.options?.length,
-      questionTypes: questions.map(q => typeof q)
-    });
-    
+
+    // Ensure unique roomId
+    let roomId;
+    do {
+      roomId = generateRoomId();
+    } while (await RapidFireGame.findOne({ roomId }));
+
     game = new RapidFireGame({
-      roomId: generateRoomId(),
+      roomId,
       gameMode: 'random',
       questionSet: questions.map(q => q._id),
       totalQuestions: questions.length,
-      questionDistribution: {
-        dsa: 3,
-        systemDesign: 3,
-        aiml: 2,
-        aptitude: 2
-      },
+      questionDistribution: { dsa: 3, systemDesign: 3, aiml: 2, aptitude: 2 },
       players: [{
         user: req.user.id,
         usernameSnapshot: user.username,
@@ -211,19 +196,7 @@ router.post('/room', authenticateToken, async (req, res) => {
   try {
     console.log('🏠 Creating rapid fire room for user:', req.user.id);
 
-    // Reuse existing waiting/ongoing game for this user if present
-    const existingGame = await RapidFireGame.findOne({
-      'players.user': req.user.id,
-      status: { $in: ['waiting', 'ongoing'] }
-    });
-
-    if (existingGame) {
-      console.log('♻️ User already in rapid fire game (room create):', existingGame._id);
-      const populatedExisting = await RapidFireGame.findById(existingGame._id)
-        .populate('players.user', 'username profile.avatar ratings.rapidFireRating')
-        .populate('questionSet');
-      return res.json(populatedExisting);
-    }
+    // Note: Always create a fresh room (do not reuse existing games for /room)
 
     const user = await User.findById(req.user.id);
     const questions = await getRandomQuestions();
@@ -269,19 +242,7 @@ router.post('/room/:roomCode/join', authenticateToken, async (req, res) => {
     const { roomCode } = req.params;
     console.log('🚪 Joining rapid fire room:', roomCode, 'for user:', req.user.id);
 
-    // If user already has a waiting/ongoing game, return it
-    const existingGame = await RapidFireGame.findOne({
-      'players.user': req.user.id,
-      status: { $in: ['waiting', 'ongoing'] }
-    });
-
-    if (existingGame) {
-      console.log('♻️ User already in rapid fire game (room join):', existingGame._id);
-      const populatedExisting = await RapidFireGame.findById(existingGame._id)
-        .populate('players.user', 'username profile.avatar ratings.rapidFireRating')
-        .populate('questionSet');
-      return res.json(populatedExisting);
-    }
+    // Proceed to find the requested room; do not redirect to other existing games
 
     const game = await RapidFireGame.findOne({
       roomId: roomCode.toUpperCase(),

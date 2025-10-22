@@ -135,7 +135,8 @@ const sampleQuestions = [
 async function seedMCQQuestions() {
   try {
     console.log("🌱 Connecting to MongoDB...");
-    await mongoose.connect(process.env.MONGODB_URI);
+    const uri = process.env.MONGODB_URI || 'mongodb+srv://yash777881:Yash.kumar1%40@codingrn.nhguilv.mongodb.net/HackerWise';
+    await mongoose.connect(uri);
     console.log("✅ Connected to MongoDB");
 
     console.log("🧹 Clearing existing MCQ questions...");

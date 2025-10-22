@@ -70,6 +70,110 @@ const calculateEloRatingChange = (playerRating, opponentRating, result, kFactor 
   return ratingChange;
 };
 
+// BULLETPROOF: Handle player leaving the game (explicit leave or disconnect)
+const handlePlayerLeave = async (gameId, userId, io) => {
+  try {
+    const game = await RapidFireGame.findById(gameId).populate('players.user');
+    if (!game) return;
+
+    // Mark the player as left
+    const player = game.players.find(p => p.user._id.toString() === userId);
+    if (!player) return;
+    if (player.status === 'left') return; // already handled
+    player.status = 'left';
+    player.leftAt = new Date();
+
+    // Notify room that a player left
+    io.to(`rapidfire-${gameId}`).emit('rapidfire-player-left', {
+      userId,
+      username: player.user.username
+    });
+
+    // If game already finished, just save status
+    if (game.status === 'finished') {
+      await game.save();
+      return;
+    }
+
+    // If ongoing, finish immediately as opponent_left
+    const activePlayers = game.players.filter(p => p.status !== 'left');
+    if (game.status === 'ongoing' && activePlayers.length === 1) {
+      const winnerPlayer = activePlayers[0];
+
+      const winnerOldRating = winnerPlayer.user?.ratings?.rapidFireRating || 1200;
+      const leaverOldRating = player.user?.ratings?.rapidFireRating || 1200;
+
+      const winnerChange = calculateEloRatingChange(winnerOldRating, leaverOldRating, 1, 32);
+      const leaverChange = calculateEloRatingChange(leaverOldRating, winnerOldRating, 0, 32);
+
+      // Apply rating updates
+      const winnerUser = await User.findById(winnerPlayer.user._id);
+      const leaverUser = await User.findById(player.user._id);
+      if (winnerUser) {
+        winnerUser.ratings.rapidFireRating = Math.max(100, winnerOldRating + winnerChange);
+        await winnerUser.save();
+        winnerPlayer.ratingBefore = winnerOldRating;
+        winnerPlayer.ratingAfter = winnerUser.ratings.rapidFireRating;
+        winnerPlayer.ratingChange = winnerChange;
+      }
+      if (leaverUser) {
+        leaverUser.ratings.rapidFireRating = Math.max(100, leaverOldRating + leaverChange);
+        await leaverUser.save();
+        player.ratingBefore = leaverOldRating;
+        player.ratingAfter = leaverUser.ratings.rapidFireRating;
+        player.ratingChange = leaverChange;
+      }
+
+      game.status = 'finished';
+      game.result = 'opponent_left';
+      game.winner = winnerPlayer.user._id;
+      game.endTime = new Date();
+
+      await game.save();
+
+      // Clear timers
+      const activeGame = activeRapidFireGames.get(gameId);
+      if (activeGame?.timer) clearTimeout(activeGame.timer);
+      if (activeGame?.updateTimer) clearInterval(activeGame.updateTimer);
+      activeRapidFireGames.delete(gameId);
+
+      // Emit opponent-left and final result
+      io.to(`rapidfire-${gameId}`).emit('rapidfire-opponent-left', {
+        gameId,
+        leaverId: userId,
+        winnerId: winnerPlayer.user._id.toString(),
+        result: 'opponent_left'
+      });
+
+      const gameResults = game.players.map(p => ({
+        userId: p.user._id,
+        username: p.user.username,
+        score: p.score || 0,
+        correctAnswers: p.correctAnswers || 0,
+        wrongAnswers: p.wrongAnswers || 0,
+        questionsAnswered: p.questionsAnswered || 0,
+        rank: p.user._id.toString() === winnerPlayer.user._id.toString() ? 1 : 2,
+        result: p.user._id.toString() === winnerPlayer.user._id.toString() ? 'win' : 'loss',
+        oldRating: p.ratingBefore || 1200,
+        newRating: p.ratingAfter || p.ratingBefore || 1200,
+        ratingChange: p.ratingChange || 0
+      }));
+
+      io.to(`rapidfire-${gameId}`).emit('rapidfire-game-ended', {
+        results: gameResults,
+        gameId,
+        finalState: game
+      });
+
+      return;
+    }
+
+    await game.save();
+  } catch (err) {
+    console.error('❌ BULLETPROOF: Error handling player leave:', err);
+  }
+};
+
 // BULLETPROOF: End game function
 const endRapidFireGame = async (gameId, io) => {
   try {
@@ -238,6 +342,14 @@ const endRapidFireGame = async (gameId, io) => {
   } catch (error) {
     console.error('❌ BULLETPROOF: Error ending rapid fire game:', error);
   }
+  
+  // Mark finished game as completed to prevent reuse but keep history
+  try {
+    await RapidFireGame.updateOne({ _id: gameId }, { $set: { status: 'finished' } });
+    console.log('🧹 BULLETPROOF: Marked rapid fire game as finished (kept in DB):', gameId);
+  } catch (updErr) {
+    console.error('⚠️ BULLETPROOF: Failed to mark finished rapid fire game:', updErr);
+  }
 };
 
 const setupRapidFireSocket = (io) => {
@@ -374,6 +486,13 @@ const setupRapidFireSocket = (io) => {
 
         // If 2 players and game should start, start the 120-second timer
         if (gameData.players.length === 2 && gameData.status === 'waiting') {
+          // Re-read players count from DB to avoid stale cache/race
+          const freshGame = await RapidFireGame.findById(gameId).lean();
+          if (!freshGame) return;
+          if (freshGame.players.length !== 2 || freshGame.status !== 'waiting') {
+            console.log('⏸️ BULLETPROOF: Not starting game - players/status changed');
+            return;
+          }
           console.log('🚀 BULLETPROOF: Starting rapid fire game with 2 players - 120 second timer');
           
           // Update game status in database
@@ -764,8 +883,22 @@ const setupRapidFireSocket = (io) => {
       }
     });
 
-    socket.on('disconnect', (reason) => {
+    // Explicit leave from client
+    socket.on('leave-rapidfire-game', async (gameId) => {
+      try {
+        if (!gameId) gameId = socket.rapidFireGameId;
+        await handlePlayerLeave(gameId, socket.userId, io);
+      } catch (e) {
+        console.error('❌ BULLETPROOF: leave-rapidfire-game error:', e);
+      }
+    });
+
+    // Disconnect handling as a leave
+    socket.on('disconnect', async (reason) => {
       console.log("🔌 RapidFire User disconnected:", socket.id, "Reason:", reason, "User:", socket.userId);
+      if (socket.rapidFireGameId && socket.userId) {
+        await handlePlayerLeave(socket.rapidFireGameId, socket.userId, io);
+      }
     });
   });
 };

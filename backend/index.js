@@ -1,14 +1,39 @@
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { readFileSync, existsSync } from 'fs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Load .env file from the correct location
-const envPath = join(__dirname, '.env');
+// Load .env file from the correct location (use backend/backend/.env as primary)
+const envPathPrimary = join(__dirname, 'backend', '.env');
+const envPathAlt = join(__dirname, '.env');
+
+const envPath = existsSync(envPathPrimary) ? envPathPrimary : envPathAlt;
 console.log('🔍 Loading .env from:', envPath);
 dotenv.config({ path: envPath });
+
+// Extra-robust .env load (handles BOM, leading/trailing spaces, CRLF)
+if (!process.env.GEMINI_API_KEY) {
+  try {
+    const raw = readFileSync(envPath, 'utf8');
+    raw.split('\n').forEach((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) return;
+      const [rawKey, ...valueParts] = trimmed.split('=');
+      if (!rawKey || valueParts.length === 0) return;
+      const key = rawKey.replace(/^\uFEFF/, '').trim();
+      const value = valueParts.join('=').trim().replace(/^"|"$/g, '');
+      if (!process.env[key]) process.env[key] = value;
+    });
+    if (process.env.GEMINI_API_KEY) {
+      console.log('🔧 GEMINI_API_KEY set via fallback parser');
+    }
+  } catch (e) {
+    console.log('⚠️ Fallback .env parse failed:', e.message);
+  }
+}
 
 // Set environment variables if not already set (temporary fix)
 if (!process.env.MONGODB_URI) {
@@ -53,7 +78,12 @@ console.log('- PORT:', process.env.PORT);
 console.log('- NODE_ENV:', process.env.NODE_ENV);
 console.log('- MONGODB_URI:', process.env.MONGODB_URI ? 'SET' : 'NOT SET');
 console.log('- JWT_SECRET:', process.env.JWT_SECRET ? 'SET' : 'NOT SET');
-console.log('- GEMINI_API_KEY:', process.env.GEMINI_API_KEY ? 'SET' : 'NOT SET');
+console.log('- GEMINI_API_KEY exists:', !!process.env.GEMINI_API_KEY);
+console.log('- GEMINI_API_KEY length:', (process.env.GEMINI_API_KEY || '').length);
+console.log('- GEMINI_API_KEY first 10 chars:', (process.env.GEMINI_API_KEY || 'default').substring(0, 10) + '...');
+if (!process.env.GEMINI_API_KEY) {
+  console.log('⚠️ GEMINI_API_KEY not configured (using default value)');
+}
 import axios from "axios"
 import User from "./models/User.js";
 import Contest from "./models/Contest.js";
@@ -131,7 +161,7 @@ console.log("🔌 Attempting to connect to MongoDB...")
 console.log("📍 MongoDB URI (masked):", process.env.MONGODB_URI?.replace(/\/\/.*@/, "//***:***@"))
 
 mongoose
-  .connect(process.env.MONGODB_URI || "mongodb://localhost:27017/codearena")
+  .connect(process.env.MONGODB_URI)
   .then(() => {
     console.log("✅ Connected to MongoDB successfully!")
     console.log("📊 Database connection details:")

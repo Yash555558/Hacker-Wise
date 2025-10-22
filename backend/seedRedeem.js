@@ -80,7 +80,7 @@ const seedData = [
 async function seedRedeemItems() {
   try {
     console.log('🌱 Connecting to MongoDB...');
-    await mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/codearena');
+    await mongoose.connect(process.env.MONGODB_URI);
     console.log('✅ Connected to MongoDB');
 
     console.log('🗑️ Clearing existing redeem items...');

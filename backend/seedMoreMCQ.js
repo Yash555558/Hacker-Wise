@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import MCQQuestion from './models/MCQQuestion.js';
 
 // Connect to MongoDB
-mongoose.connect(process.env.MONGODB_URI)
+mongoose.connect(process.env.MONGODB_URI || 'mongodb+srv://yash777881:Yash.kumar1%40@codingrn.nhguilv.mongodb.net/HackerWise')
   .then(() => {
     console.log('✅ Connected to MongoDB');
     seedMCQQuestions();
