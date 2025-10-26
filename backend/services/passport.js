@@ -1,3 +1,4 @@
+import '../loadenv.js'; // Ensure env is loaded before strategy registration
 import passport from 'passport';
 import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import User from '../models/User.js';
@@ -13,14 +14,15 @@ passport.deserializeUser(async (id, done) => {
 // Only configure Google OAuth if credentials are provided
 if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && 
     process.env.GOOGLE_CLIENT_ID !== 'your_google_client_id_here') {
+  const baseUrl = process.env.GOOGLE_CALLBACK_BASE || (process.env.NODE_ENV === 'production'
+    ? 'https://codestar-qlq6.onrender.com'
+    : `http://localhost:${process.env.PORT || 3000}`);
+
   passport.use(new GoogleStrategy({
-    clientID: process.env.GOOGLE_CLIENT_ID, // Set in your .env
-    clientSecret: process.env.GOOGLE_CLIENT_SECRET, // Set in your .env
-    callbackURL: process.env.NODE_ENV === 'production' 
-      ? 'https://codestar-qlq6.onrender.com/api/auth/google/callback'
-      : 'https://codestar-qlq6.onrender.com/api/auth/google/callback',
-    
-}, async (accessToken, refreshToken, profile, done) => {
+    clientID: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    callbackURL: process.env.GOOGLE_CALLBACK_URL || `${baseUrl}/api/auth/google/callback`,
+  }, async (accessToken, refreshToken, profile, done) => {
   try {
     let user = await User.findOne({ googleId: profile.id });
     if (!user) {
@@ -70,7 +72,7 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET &&
   } catch (err) {
     return done(err, null);
   }
-}));
+  }));
 } else {
   console.log('⚠️  Google OAuth not configured - using placeholder credentials');
 }

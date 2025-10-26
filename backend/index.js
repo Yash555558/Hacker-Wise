@@ -115,6 +115,9 @@ import usersRouter from "./routes/users.js";
 import { updateContestStatusesAndRatings } from "./routes/contest-status-updater.js";
 console.log("🚀 Starting backend server...")
 import statsRouter from "./routes/stats.js"
+import session from "express-session"
+import passport from "passport"
+import "./services/passport.js"
 
 // Load environment variables
 console.log("✅ Environment variables loaded")
@@ -155,6 +158,23 @@ console.log("✅ CORS middleware enabled")
 
 app.use(express.json())
 console.log("✅ JSON middleware enabled")
+
+// Session and Passport for OAuth
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET || "hackerwise-temp-session-secret",
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      secure: false, // set true only behind HTTPS/proxy
+      httpOnly: true,
+      sameSite: "lax",
+    },
+  })
+)
+app.use(passport.initialize())
+app.use(passport.session())
+console.log("✅ Session and Passport initialized")
 
 // Connect to MongoDB
 console.log("🔌 Attempting to connect to MongoDB...")

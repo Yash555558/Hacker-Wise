@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Navigate } from 'react-router-dom';
+import AdminPOTD from './AdminPOTD';
 import axios from 'axios';
 import { API_URL } from "../../config/api";
 import { useTheme } from '../../contexts/ThemeContext'
@@ -993,7 +994,8 @@ const AdminDashboard: React.FC = () => {
     { id: 'discussions', label: 'Discussions', icon: <MessageSquare className="h-4 w-4" /> },
     { id: 'announcements', label: 'Announcements', icon: <Megaphone className="h-4 w-4" /> },
     { id: 'mcq', label: 'MCQ Questions', icon: <HelpCircle className="h-4 w-4" /> },
-    { id: 'chats', label: 'Chat Rooms', icon: <MessageSquare className="h-4 w-4" /> }
+    { id: 'chats', label: 'Chat Rooms', icon: <MessageSquare className="h-4 w-4" /> },
+    { id: 'potd', label: 'POTD', icon: <Award className="h-4 w-4" /> }
   ];
 
   if (loading) {
@@ -1566,6 +1568,12 @@ const AdminDashboard: React.FC = () => {
                       </tbody>
                     </table>
                   </div>
+                </div>
+              )}
+
+              {activeTab === 'potd' && (
+                <div>
+                  <AdminPOTD />
                 </div>
               )}
 

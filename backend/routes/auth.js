@@ -2,6 +2,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { authenticateToken } from '../middleware/auth.js';
+import passport from 'passport';
 const router = express.Router();
 
 // Register
@@ -276,6 +277,40 @@ router.get('/me', authenticateToken, async (req, res) => {
 });
 
 
-// Google OAuth routes removed - will be implemented later
+// Google OAuth
+const FRONTEND_URL = process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173';
+
+router.get('/google',
+  (req, res, next) => {
+    // Optional dynamic redirect back
+    const { redirect } = req.query;
+    if (redirect) {
+      req.session = req.session || {};
+      req.session.oauthRedirect = redirect;
+    }
+    next();
+  },
+  passport.authenticate('google', {
+    scope: ['profile', 'email'],
+    prompt: 'select_account',
+  })
+);
+
+router.get('/google/callback',
+  passport.authenticate('google', { failureRedirect: `${FRONTEND_URL}/login`, session: false }),
+  async (req, res) => {
+    try {
+      const jwtSecret = process.env.JWT_SECRET || 'fallback-secret-key-for-development';
+      const token = jwt.sign({ userId: req.user._id }, jwtSecret, { expiresIn: '24h' });
+      const redirectBase = `${FRONTEND_URL}/oauth`;
+      const finalRedirect = req.session?.oauthRedirect
+        ? `${req.session.oauthRedirect}${req.session.oauthRedirect.includes('?') ? '&' : '?'}token=${token}`
+        : `${redirectBase}?token=${token}`;
+      return res.redirect(finalRedirect);
+    } catch (err) {
+      return res.redirect(`${FRONTEND_URL}/login`);
+    }
+  }
+);
 
 export default router;

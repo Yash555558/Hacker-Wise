@@ -1,6 +1,8 @@
 import express from 'express';
 import POTDService from '../services/POTDService.js';
-import { authenticateToken } from '../middleware/auth.js';
+import Problem from '../models/Problem.js';
+import ProblemOfTheDay from '../models/ProblemOfTheDay.js';
+import { authenticateToken, requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -42,6 +44,35 @@ router.post('/solve/:problemId', authenticateToken, async (req, res) => {
     res.json(result);
   } catch (error) {
     console.error('Error awarding POTD coins:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// Admin: Set today's POTD to a specific problem
+router.post('/set/:problemId', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { problemId } = req.params;
+    const problem = await Problem.findById(problemId);
+    if (!problem) {
+      return res.status(404).json({ message: 'Problem not found' });
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const updated = await ProblemOfTheDay.findOneAndUpdate(
+      { date: today },
+      {
+        problem: problem._id,
+        date: today,
+        isActive: true,
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).populate('problem');
+
+    res.json({ message: 'POTD set for today', potd: updated });
+  } catch (error) {
+    console.error('Error setting POTD:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 });

@@ -314,7 +314,7 @@ router.post('/:id/run', authenticateToken, async (req, res) => {
     console.log('📊 Public test cases:', publicTestCases.length);
 
     // Use Judge0 API for code execution with public test cases only
-    const judge0Response = await executeCodeWithJudge0(code, language, publicTestCases, true);
+    const judge0Response = await executeCodeWithJudge0(code, language, publicTestCases, true, problem);
     
     if (!judge0Response.success) {
       console.log('❌ Judge0 execution failed:', judge0Response.error);
@@ -366,7 +366,7 @@ router.post('/:id/submit', authenticateToken, async (req, res) => {
     console.log('📊 Total test cases:', problem.testCases.length);
 
     // Use Judge0 API for code execution with all test cases
-    const judge0Response = await executeCodeWithJudge0(code, language, problem.testCases, false);
+    const judge0Response = await executeCodeWithJudge0(code, language, problem.testCases, false, problem);
     
     if (!judge0Response.success) {
       console.log('❌ Judge0 execution failed:', judge0Response.error);
@@ -470,7 +470,7 @@ router.post('/:id/submit', authenticateToken, async (req, res) => {
 });
 
 // Helper function to execute code with Judge0
-async function executeCodeWithJudge0(code, language, testCases, isRun = false) {
+async function executeCodeWithJudge0(code, language, testCases, isRun = false, problem = null) {
   console.log('🔧 Judge0 execution started');
   console.log('📊 Language:', language);
   console.log('📊 Test cases count:', testCases.length);
@@ -495,6 +495,16 @@ async function executeCodeWithJudge0(code, language, testCases, isRun = false) {
 
     console.log('🧪 Testing', casesToTest.length, 'test cases');
 
+    // ✅ Auto-wrap function-only submissions (Option A - phase 1: C++)
+    let processedCodeForAllCases = code;
+    try {
+      if (problem) {
+        processedCodeForAllCases = maybeWrapUserCode(code, language, problem);
+      }
+    } catch (wrapErr) {
+      console.log('⚠️ Code wrapping skipped:', wrapErr.message);
+    }
+
     for (let i = 0; i < casesToTest.length; i++) {
       const testCase = casesToTest[i];
       console.log(`🧪 Testing case ${i + 1}:`, testCase.input.substring(0, 50) + '...');
@@ -504,8 +514,8 @@ async function executeCodeWithJudge0(code, language, testCases, isRun = false) {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout
         
-        // Send user's code as-is to Judge0. Users should provide complete programs that read stdin.
-        let processedCode = code;
+        // Send user's (possibly wrapped) code to Judge0
+        let processedCode = processedCodeForAllCases;
 
         const submissionResponse = await makeJudge0Request('https://judge0-ce.p.rapidapi.com/submissions?base64_encoded=false&wait=true', {
           method: 'POST',
@@ -602,6 +612,90 @@ async function executeCodeWithJudge0(code, language, testCases, isRun = false) {
   } catch (error) {
     console.error('❌ Judge0 API error:', error.message);
     return { success: false, error: 'Code execution service unavailable' };
+  }
+}
+
+// Infer probable function name from user code if functionSignature is missing
+function inferFunctionNameFromCode(userCode) {
+  try {
+    const code = userCode.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    // Look inside class Solution first
+    const classMatch = code.match(/class\s+Solution[\s\S]*?\{([\s\S]*?)\}/m);
+    if (classMatch) {
+      const body = classMatch[1];
+      const m = body.match(/(?:[\w:<>&\*\s]+)\s+(\w+)\s*\(/);
+      if (m && m[1] && m[1] !== 'main') return m[1];
+    }
+    // Otherwise look for first non-main free function
+    const m2 = code.match(/(?:int|long\s+long|long|double|float|bool|string|vector\s*<[^>]+>)\s+(\w+)\s*\(/);
+    if (m2 && m2[1] && m2[1] !== 'main') return m2[1];
+  } catch (_) {}
+  return null;
+}
+
+// ------------------
+// Auto-wrapper (C++ first)
+// ------------------
+function maybeWrapUserCode(code, language, problem) {
+  try {
+    if (language !== 'cpp') return code; // Phase 1: only C++
+    const sig = problem?.functionSignature?.cpp;
+    let funcName = null;
+    if (sig && typeof sig === 'string') {
+      const m = sig.match(/^(.*?)\s+(\w+)\s*\((.*)\)\s*$/);
+      if (m) funcName = m[2].trim();
+    }
+    if (!funcName) {
+      funcName = inferFunctionNameFromCode(code) || 'solve';
+    }
+
+    // Extract return type, name and params from signature like: "vector<int> twoSum(vector<int>& nums, int target)"
+    // If we still couldn't get a function name, don't wrap
+    if (!funcName) return code;
+
+    // If user provided a stub main (no IO and no call to func), rename it so our driver runs
+    const hasMain = /\bint\s+main\s*\(/.test(code);
+    if (hasMain) {
+      const looksLikeIO = /(cin|cout|scanf|printf|getline\s*\(|std::cin|std::cout)/.test(code);
+      const callsFunc = new RegExp(`\\b${funcName}\\s*\\(`).test(code);
+      if (!looksLikeIO && !callsFunc) {
+        code = code.replace(/\bint\s+main\s*\(/, 'int __user_main(');
+      } else {
+        // real main present; let it run as-is
+        return code;
+      }
+    }
+
+    // Build minimal driver capable of parsing common patterns
+    const driver = `
+
+#include <bits/stdc++.h>
+using namespace std;
+
+static inline string trimStr(const string &s){size_t a=s.find_first_not_of("\t\n\r "); if(a==string::npos) return ""; size_t b=s.find_last_not_of("\t\n\r "); return s.substr(a,b-a+1);} 
+static long long parseIntLine(string s){ s=trimStr(s); string num; for(char c: s){ if((c=='-' && num.empty()) || isdigit(c)) num.push_back(c); } if(num.empty()) return 0; return stoll(num); }
+static string sliceToBrackets(string s){ size_t l=s.find('['); size_t r=s.rfind(']'); if(l!=string::npos && r!=string::npos && r>l) return s.substr(l, r-l+1); return s; }
+static vector<int> parseVecInt(string s){vector<int> v; s=sliceToBrackets(s); s=trimStr(s); if(!s.empty()&&s.front()=='[') s=s.substr(1); if(!s.empty()&&s.back()==']') s.pop_back(); string num; for(char c: s){ if((c=='-'||isdigit(c))) num.push_back(c); else{ if(!num.empty()){ v.push_back(stoi(num)); num.clear(); } } } if(!num.empty()) v.push_back(stoi(num)); return v;}
+static vector<vector<int>> parseVecVecInt(string s){vector<vector<int>> vv; s=sliceToBrackets(s); s=trimStr(s); if(!s.empty()&&s.front()=='[') s=s.substr(1); if(!s.empty()&&s.back()==']') s.pop_back(); int depth=0; string cur; for(char c: s){ if(c=='['){ depth++; if(depth==1){ cur.clear(); continue; } } if(c==']'){ depth--; if(depth==0){ vv.push_back(parseVecInt(cur)); continue; } } if(depth>=1) cur.push_back(c); } return vv;}
+static string parseString(string s){ s=trimStr(s); if(!s.empty() && s.front()=="\"") s=s.substr(1); if(!s.empty() && s.back()=="\"") s.pop_back(); return s;}
+
+int main(){
+    ios::sync_with_stdio(false); cin.tie(nullptr);
+    vector<string> lines; while(true){ string t; if(!getline(cin,t)) break; lines.push_back(t);} if(lines.empty()) return 0;
+    string a = trimStr(lines[0]); string b = lines.size()>1? trimStr(lines[1]) : "";
+    struct Solution;
+    auto callAndPrint = [&](auto result){ using T = decay_t<decltype(result)>; if constexpr (is_same_v<T, vector<int>>){ cout << "["; for(size_t i=0;i<result.size();++i){ if(i) cout << ","; cout << result[i]; } cout << "]"; } else if constexpr (is_same_v<T, vector<vector<int>>){ cout << "["; for(size_t i=0;i<result.size();++i){ if(i) cout << ","; cout << "["; for(size_t j=0;j<result[i].size();++j){ if(j) cout << ","; cout << result[i][j]; } cout << "]"; } cout << "]"; } else if constexpr (is_same_v<T, string>){ cout << result; } else if constexpr (is_same_v<T, double>){ cout.setf(std::ios::fixed); cout<<setprecision(5)<<result; } else if constexpr (is_same_v<T, bool>){ cout << (result?"true":"false"); } else { cout << result; } };
+    try{ Solution sol; if(!a.empty() && a.find("[[")!=string::npos){ auto m = parseVecVecInt(a); if(!b.empty()){ long long k = parseIntLine(b); callAndPrint(sol.${funcName}(m,(int)k)); return 0; } callAndPrint(sol.${funcName}(m)); return 0; } if(!a.empty() && a.front()=='[' && !b.empty()){ auto v=parseVecInt(a); long long k=parseIntLine(b); callAndPrint(sol.${funcName}(v,(int)k)); return 0; } if(!a.empty() && a.front()=='['){ auto v=parseVecInt(a); callAndPrint(sol.${funcName}(v)); return 0; } if(!a.empty() && a.front()=='\"'){ auto s=parseString(a); callAndPrint(sol.${funcName}(s)); return 0; } if(!a.empty()){ long long x=parseIntLine(a); callAndPrint(sol.${funcName}((int)x)); return 0; } }catch(...){ }
+    try{ if(!a.empty() && a.find("[[")!=string::npos){ auto m = parseVecVecInt(a); if(!b.empty()){ long long k = parseIntLine(b); callAndPrint(${funcName}(m,(int)k)); return 0; } callAndPrint(${funcName}(m)); return 0; } if(!a.empty() && a.front()=='[' && !b.empty()){ auto v=parseVecInt(a); long long k=parseIntLine(b); callAndPrint(${funcName}(v,(int)k)); return 0; } if(!a.empty() && a.front()=='['){ auto v=parseVecInt(a); callAndPrint(${funcName}(v)); return 0; } if(!a.empty() && a.front()=='\"'){ auto s=parseString(a); callAndPrint(${funcName}(s)); return 0; } if(!a.empty()){ long long x=parseIntLine(a); callAndPrint(${funcName}((int)x)); return 0; } }catch(...){ }
+    cout << trimStr(a); return 0; }
+`;
+
+    // If user's code already includes headers, just append driver; otherwise prepend minimal includes
+    const combined = `${code}\n${driver}`;
+    return combined;
+  } catch (e) {
+    console.log('⚠️ Wrapper generation error:', e.message);
+    return code;
   }
 }
 

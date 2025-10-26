@@ -93,7 +93,23 @@ const Problems: React.FC = () => {
   const fetchPOTD = async () => {
     try {
       const response = await axios.get(`${API_URL}/potd/today`);
-      setPotd(response.data);
+      const data = response.data;
+      let problemData: any = data?.problem;
+
+      // If backend returned only an id or problem lacks fields, fetch full problem details
+      if (!problemData || typeof problemData === 'string' || !problemData.title) {
+        const problemId = typeof problemData === 'string' ? problemData : problemData?._id;
+        if (problemId) {
+          try {
+            const fullProblemRes = await axios.get(`${API_URL}/problems/${problemId}`);
+            problemData = fullProblemRes.data;
+          } catch (e) {
+            // Keep existing data if detailed fetch fails
+          }
+        }
+      }
+
+      setPotd({ ...data, problem: problemData });
     } catch (error) {
       console.error('Error fetching POTD:', error);
     }

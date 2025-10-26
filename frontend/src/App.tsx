@@ -19,6 +19,7 @@ import Register from './pages/Register';
 import Redeem from './pages/Redeem';
 import CompanyProblems from './pages/CompanyProblems';
 import AdminDashboard from './pages/Admin/AdminDashboard';
+import AdminPOTD from './pages/Admin/AdminPOTD';
 import ProtectedRoute from './components/ProtectedRoute';
 import ContestProblems from './pages/ContestProblems';
 import ContestProblemDetail from './pages/ContestProblemDetail';  
@@ -463,6 +464,7 @@ const AppRoutes = () => {
             <Route path="/company/:company" element={<CompanyProblems />} />
             <Route path="/company-problems" element={<CompanyProblems />} />
             <Route path="/admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
+            <Route path="/admin/potd" element={<ProtectedRoute><AdminPOTD /></ProtectedRoute>} />
             <Route path='/announcements' element={<Announcements/>}/>
             <Route path='/announcements/:id' element={<AnnounceDetail/>}/>
             <Route path="/oauth" element={<OAuthHandler />} />
