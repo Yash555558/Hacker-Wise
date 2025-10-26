@@ -6,11 +6,8 @@ import { readFileSync, existsSync } from 'fs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Load .env file from the correct location (use backend/backend/.env as primary)
-const envPathPrimary = join(__dirname, 'backend', '.env');
-const envPathAlt = join(__dirname, '.env');
-
-const envPath = existsSync(envPathPrimary) ? envPathPrimary : envPathAlt;
+// Load .env from backend/.env
+const envPath = join(__dirname, '.env');
 console.log('🔍 Loading .env from:', envPath);
 dotenv.config({ path: envPath });
 
@@ -35,42 +32,11 @@ if (!process.env.GEMINI_API_KEY) {
   }
 }
 
-// Set environment variables if not already set (temporary fix)
-if (!process.env.MONGODB_URI) {
-  process.env.MONGODB_URI = 'mongodb+srv://yash777881:Yash.kumar1%40@codingrn.nhguilv.mongodb.net/HackerWise';
-  console.log('🔧 Set MONGODB_URI from fallback');
-}
-
-// Using MongoDB Atlas with correct credentials
-process.env.MONGODB_URI = 'mongodb+srv://yash777881:Yash.kumar1%40@codingrn.nhguilv.mongodb.net/HackerWise';
-console.log('🔧 Using MongoDB Atlas connection');
-
-if (!process.env.JWT_SECRET) {
-  process.env.JWT_SECRET = 'your-super-secret-jwt-key-here-make-it-very-long-and-secure-for-hackerwise-backend';
-  console.log('🔧 Set JWT_SECRET from fallback');
-}
-
+// Note: Do not hardcode or override env vars in code.
+// Expect MONGODB_URI, JWT_SECRET, PORT, NODE_ENV, etc. to be provided via environment.
 if (!process.env.GEMINI_API_KEY) {
-  console.log('⚠️ GEMINI_API_KEY not set - AI features will be disabled');
+  console.log('⚠️ GEMINI_API_KEY not set - AI features may be disabled');
 }
-
-if (!process.env.PORT) {
-  process.env.PORT = '3000';
-  console.log('🔧 Set PORT from fallback');
-}
-
-// Force port 3000
-process.env.PORT = '3000';
-console.log('🔧 Forced PORT to 3000');
-
-if (!process.env.NODE_ENV) {
-  process.env.NODE_ENV = 'development';
-  console.log('🔧 Set NODE_ENV from fallback');
-}
-
-// Force NODE_ENV to development
-process.env.NODE_ENV = 'development';
-console.log('🔧 Forced NODE_ENV to development');
 
 // Debug environment variables
 console.log('🔍 Environment variables after loading:');
@@ -79,11 +45,6 @@ console.log('- NODE_ENV:', process.env.NODE_ENV);
 console.log('- MONGODB_URI:', process.env.MONGODB_URI ? 'SET' : 'NOT SET');
 console.log('- JWT_SECRET:', process.env.JWT_SECRET ? 'SET' : 'NOT SET');
 console.log('- GEMINI_API_KEY exists:', !!process.env.GEMINI_API_KEY);
-console.log('- GEMINI_API_KEY length:', (process.env.GEMINI_API_KEY || '').length);
-console.log('- GEMINI_API_KEY first 10 chars:', (process.env.GEMINI_API_KEY || 'default').substring(0, 10) + '...');
-if (!process.env.GEMINI_API_KEY) {
-  console.log('⚠️ GEMINI_API_KEY not configured (using default value)');
-}
 import axios from "axios"
 import User from "./models/User.js";
 import Contest from "./models/Contest.js";
@@ -130,10 +91,30 @@ console.log("- JWT_SECRET exists:", !!process.env.JWT_SECRET)
 const app = express()
 const server = createServer(app)
 
+// Build allowed origins from env
+const envOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map(o => o.trim())
+  .filter(Boolean)
+
+const dynamicOrigins = [
+  ...envOrigins,
+  process.env.FRONTEND_URL,
+  process.env.CLIENT_URL,
+].filter(Boolean)
+
+const defaultOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://localhost:5175",
+]
+
+const allowedOrigins = [...new Set([...defaultOrigins, ...dynamicOrigins])]
+
 // ✅ Enhanced Socket.IO configuration with better error handling
 const io = new Server(server, {
   cors: {
-    origin: ["http://localhost:5173", "http://localhost:5174", "http://localhost:5175", "https://hackerwise.netlify.app"],
+    origin: allowedOrigins,
     methods: ["GET", "POST"],
     credentials: true,
   },
@@ -150,7 +131,7 @@ console.log("🌐 Express app and Socket.IO server created with enhanced configu
 // Middleware
 app.use(
   cors({
-    origin: ["http://localhost:5173", "http://localhost:5174", "http://localhost:5175", "https://hackerwise.netlify.app"],
+    origin: allowedOrigins,
     credentials: true,
   }),
 )
@@ -320,7 +301,7 @@ const startServer = async (port) => {
       console.log("📡 Socket.IO enabled for real-time features")
       console.log("🔥 Ready to accept requests!")
       console.log("🔌 Socket.IO transports: websocket, polling")
-      console.log("🔌 Socket.IO CORS origins: localhost:5173, hackerwise.netlify.app")
+      console.log("🔌 Socket.IO CORS origins:", allowedOrigins.join(", "))
       
       // Initialize contest status and rating updates
       console.log("🏆 Initializing contest rating system...")
@@ -365,14 +346,19 @@ if (currentPort >= parseInt(PORT) + maxAttempts) {
   process.exit(1);
 }
 
-setInterval(async () => {
-  try {
-    const res = await axios.get("https://codestar-qlq6.onrender.com/api/health")
-    console.log(`🔄 Self-ping at ${new Date().toISOString()} | status: ${res.data.status}`)
-  } catch (error) {
-    console.error("⚠️ Self-ping failed:", error.message)
-  }
-}, 4 * 60 * 1000) // every 4 minutes
+const selfPingUrl = process.env.SELF_PING_URL
+if (process.env.NODE_ENV === 'production' && selfPingUrl) {
+  setInterval(async () => {
+    try {
+      const res = await axios.get(`${selfPingUrl.replace(/\/$/, '')}/api/health`)
+      console.log(`🔄 Self-ping at ${new Date().toISOString()} | status: ${res.data.status}`)
+    } catch (error) {
+      console.error("⚠️ Self-ping failed:", error.message)
+    }
+  }, 4 * 60 * 1000) // every 4 minutes
+} else if (process.env.NODE_ENV === 'production') {
+  console.log('ℹ️ SELF_PING_URL not set; skipping self-ping in production')
+}
 
 // Set up automatic contest status and rating updates every minute
 setInterval(async () => {

@@ -14,8 +14,8 @@ passport.deserializeUser(async (id, done) => {
 // Only configure Google OAuth if credentials are provided
 if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && 
     process.env.GOOGLE_CLIENT_ID !== 'your_google_client_id_here') {
-  const baseUrl = process.env.GOOGLE_CALLBACK_BASE || (process.env.NODE_ENV === 'production'
-    ? 'https://codestar-qlq6.onrender.com'
+  const baseUrl = process.env.GOOGLE_CALLBACK_BASE || process.env.BACKEND_URL || (process.env.NODE_ENV === 'production'
+    ? ''
     : `http://localhost:${process.env.PORT || 3000}`);
 
   passport.use(new GoogleStrategy({

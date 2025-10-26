@@ -1,10 +1,8 @@
 // API Configuration
 export const API_CONFIG = {
-  // Use environment variables with fallback to localhost for development, production for production
-  BASE_URL: import.meta.env.VITE_API_URL || 
-    (import.meta.env.MODE === 'development' ? 'http://localhost:3000/api' : 'https://codestar-qlq6.onrender.com/api'),
-  SOCKET_URL: import.meta.env.VITE_SOCKET_URL || 
-    (import.meta.env.MODE === 'development' ? 'http://localhost:3000' : 'https://codestar-qlq6.onrender.com'),
+  // Prefer VITE_ envs; otherwise default to localhost (both dev and prod if unset)
+  BASE_URL: import.meta.env.VITE_API_URL || 'http://localhost:3000/api',
+  SOCKET_URL: import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000',
 };
 
 // Helper function to get full API URL
