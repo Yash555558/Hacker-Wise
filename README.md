@@ -72,8 +72,8 @@ root/
 ## Setup & Installation
 1. **Clone the Repository:**
    ```bash
-   git clone https://github.com/CodingEnthusiastic/Building-Wonders---2.git
-   cd Building-Wonders---2
+   git clone https://github.com/Yash555558/Hacker-Wise.git
+   cd Hacker-Wise
    ```
 2. **Install Dependencies:**
    - Backend:
